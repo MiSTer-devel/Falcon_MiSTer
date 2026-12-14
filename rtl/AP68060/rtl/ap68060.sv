@@ -83,6 +83,7 @@ module ap68060
 	output logic        ipend_n,      // IPEND
 	output logic  [4:0] pst,          // PST4-PST0 (MC68060UM table 2-7), every CLK
 
+	output logic        dc_maint,     // a pulse: CINV/CPUSH of the data cache (for memory caches below the processor)
 	// debug / test
 	output logic [31:0] dbg_pc,
 	output logic        dbg_retire,
@@ -331,7 +332,7 @@ ap68060_dmu #(.DC1_ATC(DC1_ATC)) dmu (
 	.iw_req(iw_req), .iw_va(iw_va), .iw_fc2(iw_fc2), .iw_done(iw_done), .iw_ent(iw_ent),
 	.iw_cause(iw_cause),
 	.ic_inv(ic_inv), .ic_inv_scope(ic_inv_scope), .ic_inv_pa(ic_inv_pa),
-	.ic_inv_done(ic_inv_done),
+	.ic_inv_done(ic_inv_done), .dc_maint(dc_maint),
 	.ss_en(ic_self), .ssl_ra(ssl_ra), .ssl_pa(ssl_pa), .ssl_hit(ssl_hit), .ss_v(ss_v), .ss_pa(ss_pa), .ss_redir(ss_redir),
 	.iatc_flush_all(iatc_flush_all), .iatc_flush_page(iatc_flush_page),
 	.iatc_flush_ng(iatc_flush_ng), .iatc_flush_la(iatc_flush_la),

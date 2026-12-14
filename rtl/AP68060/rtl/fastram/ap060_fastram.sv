@@ -12,8 +12,9 @@
 // The integration decodes the window (sel, with TS) and maps the address  //
 // to DDR3 64-bit words (ddr_addr).  The front end's cache is below the    //
 // processor's caches and is written through by every processor write; it //
-// is swept by the reset.  Nothing else may write the DDR3 it caches (a    //
-// DMA writer would need the front end's clear).                            //
+// is swept by the reset and by clear, which the processor's CINV/CPUSH of //
+// its data cache drives, so a DMA writer's data is seen once the software //
+// has done the cache maintenance a 68060 needs anyway.                    //
 //--------------------------------------------------------------------------//
 
 module ap060_fastram
@@ -37,6 +38,7 @@ module ap060_fastram
 	input  logic         ciout_n,
 	input  logic  [31:0] d_cpu,
 	input  logic         sel,
+	input  logic         clear,        // pulse: empty the line buffers and sweep the cache (CINV/CPUSH)
 	input  logic  [28:0] ddr_addr,
 	output logic         ta_n,
 	output logic  [31:0] d_o,
@@ -83,7 +85,7 @@ logic   [3:0] rsp_wlevel;
 ap030_fastram_fe #(.NATIVE_PORT(1)) fe (
 	.clk(clk), .rst(rst),
 	.a(32'd0), .fc(3'd0), .siz(2'd0), .rw(1'b1), .as_n(1'b1), .d_o(32'd0), .d_oe(1'b0), .cbreq_n(1'b1),
-	.sel(1'b0), .ci(1'b0), .clear(1'b0), .ddr_addr(29'd0),
+	.sel(1'b0), .ci(1'b0), .clear(clear), .ddr_addr(29'd0),
 	.sterm_n(), .cback_n(), .d_i(),
 	.cmd_we(cmd_we), .cmd_wdata(cmd_wdata), .cmd_wlevel(cmd_wlevel),
 	.rsp_rdata(rsp_rdata), .rsp_rempty(rsp_rempty), .rsp_re(rsp_re),

@@ -108,6 +108,8 @@ module falcon_cpubus060 #(
 	input       [3:0] ram_mb,      // clk, static
 	input             ram_tos,
 	input       [1:0] fast_ram,    // CT60 mode: 0 off, 1 64 MB, 2 128 MB, 3 240 MB Fast RAM (taken at reset)
+	input             dc_maint,    // clk_cpu, a pulse: the processor's CINV/CPUSH of its data cache; the
+	                               //   Fast RAM's line buffers and cache empty too, as memory below a 68060 has none
 
 	// the processor's bus (clk_cpu)
 	input      [31:0] a,
@@ -541,7 +543,7 @@ ap060_fastram fastram (
 	.clk(clk_cpu), .clk_mem(clk), .rst(cpu_rst), .bclk_en(1'b1),
 	.m_ign(1'b0), .m_cnt(16'd0), .m_hold(1'b0),
 	.a(a), .rw_n(rw_n), .siz(siz), .tt(tt), .tm(tm), .bs_n(bs_n), .ts_n(ts_n), .ciout_n(1'b1),
-	.d_cpu(d_o), .sel(fr_sel),
+	.d_cpu(d_o), .sel(fr_sel), .clear(dc_maint),
 	// guest $01000000+ is DDR3 0x31000000+ (64-bit word 0x6000000 + A27..A3)
 	.ddr_addr(29'h6000000 | {4'd0, a[27:3]}),
 	.ta_n(fr_ta_n), .d_o(fr_d), .d_oe(fr_doe), .busy(fr_busy),
