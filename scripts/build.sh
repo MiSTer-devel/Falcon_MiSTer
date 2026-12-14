@@ -17,6 +17,7 @@
 #   ./scripts/build.sh Falcon040    Falcon040.qpf  the AP68040
 #   ./scripts/build.sh Falcon060    Falcon060.qpf  the AP68060
 #   ./scripts/build.sh TT030        TT030.qpf      the Atari TT030 (AP68030)
+#   ./scripts/build.sh TT060        TT060.qpf      the TT with the AP68060
 # (FALCON_BRINGUP with CPU040 or CPU060 picks Falcon040 or Falcon060, and
 # FALCON_MACHINE=TT picks TT030, as before the projects were split.)  The result is output_files/<project>.rbf,
 # the log output_files/<project>.build.log.  The projects share db/ and
@@ -37,7 +38,7 @@ if [ -z "$P" ]; then
 	esac
 	[ "${FALCON_MACHINE:-}" = TT ] && P=TT030
 fi
-case $P in Falcon|FalconFPU|Falcon040|Falcon060|TT030) ;; *) echo "unknown project $P (Falcon, FalconFPU, Falcon040, Falcon060, TT030)"; exit 1 ;; esac
+case $P in Falcon|FalconFPU|Falcon040|Falcon060|TT030|TT060) ;; *) echo "unknown project $P (Falcon, FalconFPU, Falcon040, Falcon060, TT030, TT060)"; exit 1 ;; esac
 LOG=output_files/$P.build.log
 mkdir -p output_files
 : > $LOG

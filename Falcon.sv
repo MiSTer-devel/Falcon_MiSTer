@@ -70,7 +70,10 @@ assign VIDEO_ARY = (!ar) ? 12'd3 : 12'd0;
 //                docs/CT60_MODE.md; taken at reset, a size change needs a cold reset)
 //
 // FALCON_TT (TT030.qsf, ./scripts/build.sh TT030) builds the TT030 instead: its own
-// core name, so its own games/TT030 folder, config and NVRAM.  It changes:
+// core name, so its own games/TT030 folder, config and NVRAM.  With FALCON_CPU060 too (TT060.qsf)
+// it is a TT060: core name TT060, the AP68060 on falcon_cpubus060 with the TT-RAM as its
+// Fast RAM (64, 128 or 240 MB), the VME bus through that bridge, no 68882 to wait for.
+// It changes:
 //   status[1]    monitor: ECL mono (TT high; the mono-detect line), VGA colour
 //   status[3]    ST-RAM: 10 MB, 4 MB
 //   status[9]    not used (a TT runs at 32 MHz)
@@ -84,7 +87,11 @@ assign VIDEO_ARY = (!ar) ? 12'd3 : 12'd0;
 `include "build_id.v"
 localparam CONF_STR = {
 `ifdef FALCON_TT
+`ifdef FALCON_CPU060
+	"TT060;;",
+`else
 	"TT030;;",
+`endif
 	"F1,IMGROM,Load TOS;",
 	"F2,STCIMGROM,Load Cartridge;",
 	"S0,ST ,Floppy A:;",
@@ -94,7 +101,11 @@ localparam CONF_STR = {
 	"-;",
 	"O[1],Monitor,ECL mono (TT high),VGA colour;",
 	"O[3],ST-RAM,10 MB,4 MB;",
+`ifdef FALCON_CPU060
+	"O[13:12],TT-RAM,64 MB,128 MB,240 MB,None;",
+`else
 	"O[13:12],TT-RAM,64 MB,128 MB,256 MB,None;",
+`endif
 	"O[5:4],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
 	"O[6],UART,Serial,MIDI;",
 	"O[19],MT32-pi,MT-32,SoundFont;",
@@ -277,6 +288,11 @@ wire [1:0] ttram_sel = 0;
 // the service may be started as the core is.
 wire fpu_ok;
 `ifdef FALCON_TT
+`ifndef FALCON_CPU060
+`define FALCON_TT_FPU_WAIT
+`endif
+`endif
+`ifdef FALCON_TT_FPU_WAIT
 reg [27:0] fpu_wait = 0;
 always @(posedge clk_sys) if (!fpu_wait[27]) fpu_wait <= fpu_ok ? 28'h8000000 : fpu_wait + 1'd1;
 wire fpu_hold = ~fpu_wait[27];
@@ -378,7 +394,11 @@ falcon_system #(.CLK_HZ(32000000), .TT(0)) system   // no TT paths in the arbite
 	.fb_pal_wr(card_pal_wr), .fb_pal_addr(card_pal_addr), .fb_pal_rgb(card_pal_rgb),
 `endif
 	.tstat_en(status[10]),
+`ifdef FALCON_TT
+	.fast_ram(ttram_sel),          // TT060: the TT-RAM is the processor's Fast RAM
+`else
 	.fast_ram(status[12:11]),
+`endif
 
 	.ld_wr(ioctl_wr & (rom_download | cart_download)),
 	.ld_addr(ld_addr),

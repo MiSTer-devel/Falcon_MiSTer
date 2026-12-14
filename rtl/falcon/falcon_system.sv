@@ -418,6 +418,8 @@ falcon_cpubus060 cpubus
 	.cpu_rst(cpu060_rst), .rsto(~cpu060_rsto_n), .rsto_sys(cpu060_rsto_sys),
 	.ram_mb(ram_mb), .ram_tos(ram_tos), .fast_ram(fast_ram),
 	.dc_maint(cpu060_dc_maint),
+	.tt_mode(tt_mode), .vme_card(atw_on || et4k_on), .vme_base(vme_sel == 3'd1), .vme_4mb(vme_sel == 3'd3),
+	.vme_lay4(atw_lay4), .vme_et4k(et4k_on), .dev_vme(c_dev_vme),
 	.a(cpu_a), .a_oe(cpu060_a_oe), .d_o(cpu_do), .d_oe(cpu060_d_oe), .rw_n(cpu060_rw_n), .siz(cpu060_siz),
 	.bs_n(cpu060_bs_n), .tt(cpu060_tt), .tm(cpu060_tm), .ts_n(cpu060_ts_n), .ciout_n(cpu060_ciout_n), .bb_oe(cpu060_bb_oe),
 	.avm_address(fr_address), .avm_burstcount(fr_burstcount), .avm_read(fr_read), .avm_write(fr_write),

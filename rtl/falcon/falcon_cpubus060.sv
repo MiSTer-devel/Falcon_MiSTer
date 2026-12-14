@@ -108,6 +108,14 @@ module falcon_cpubus060 #(
 	input       [3:0] ram_mb,      // clk, static
 	input             ram_tos,
 	input       [1:0] fast_ram,    // CT60 mode: 0 off, 1 64 MB, 2 128 MB, 3 240 MB Fast RAM (taken at reset)
+	// TT060 (FALCON_TT): the Fast RAM is the TT-RAM, and the VME bus at $FE000000 (as falcon_cpubus)
+	input             tt_mode,
+	input             vme_card,    // an ATW800/2 on the VME bus (rtl/vme/vme_atw800.sv)
+	input             vme_base,    //   a 2 MB card's ADDR jumper: 0 $FEA00000, 1 $FEC00000
+	input             vme_4mb,     //   a 4 MB card, at $FEA00000
+	input             vme_lay4,    //   which has its 4 MB layout on (register 15 = 3)
+	input             vme_et4k,    // the VME card is a Nova ET4000 instead (rtl/vme/vme_et4000.sv)
+	output reg        dev_vme,     //   the device cycle is for its registers, not the I/O of $FFxxxx
 	input             dc_maint,    // clk_cpu, a pulse: the processor's CINV/CPUSH of its data cache; the
 	                               //   Fast RAM's line buffers and cache empty too, as memory below a 68060 has none
 
@@ -300,6 +308,17 @@ wire        c_hit = !ts_n && a_oe && !owned && rw_n && (tt != 2'd3) &&
 wire        c_go  = (cst == C_IDLE) || (cst == C_ACK && !err_beat);
 
 assign ta_n = b_ta_n & fr_ta_n;
+// The Fast RAM front end packs DDR3 as the Minimig does (16-bit words in address order, each
+// big endian); falcon_memarb, which the DMA uses, puts guest byte k in DDR3 byte k.  The two
+// bytes of every 16-bit lane are swapped at the port, so both see the same memory: the TT's
+// SCSI DMA into TT-RAM (TT060) reads back as written.
+function automatic [63:0] bswap16x4(input [63:0] x);
+	bswap16x4 = {x[55:48], x[63:56], x[39:32], x[47:40], x[23:16], x[31:24], x[7:0], x[15:8]};
+endfunction
+wire [63:0] fr_wd;
+wire  [7:0] fr_be;
+assign avm_writedata  = bswap16x4(fr_wd);
+assign avm_byteenable = {fr_be[6], fr_be[7], fr_be[4], fr_be[5], fr_be[2], fr_be[3], fr_be[0], fr_be[1]};
 assign d_i  = fr_doe ? fr_d : b_d;
 
 // the write data by long word (A3:A2): block RAM, written on clk_cpu, read
@@ -421,6 +440,7 @@ always @(posedge clk_cpu) begin
 				// a line read: four beats, one a clock
 				b_d    <= k_word;
 				b_ta_n <= 1'b0;
+				if (k_ci) tci_n <= 1'b0;   // TT060: a VME line read, not to be cached
 				beat   <= 2'd1;
 				cst    <= C_RBEAT;
 			end else begin
@@ -548,8 +568,8 @@ ap060_fastram fastram (
 	.ddr_addr(29'h6000000 | {4'd0, a[27:3]}),
 	.ta_n(fr_ta_n), .d_o(fr_d), .d_oe(fr_doe), .busy(fr_busy),
 	.avm_address(avm_address), .avm_burstcount(avm_burstcount), .avm_read(avm_read), .avm_write(avm_write),
-	.avm_writedata(avm_writedata), .avm_byteenable(avm_byteenable), .avm_waitrequest(avm_waitrequest),
-	.avm_readdata(avm_readdata), .avm_readdatavalid(avm_readdatavalid)
+	.avm_writedata(fr_wd), .avm_byteenable(fr_be), .avm_waitrequest(avm_waitrequest),
+	.avm_readdata(bswap16x4(avm_readdata)), .avm_readdatavalid(avm_readdatavalid)
 );
 
 //============================================================================
@@ -636,6 +656,27 @@ wire        is_prot = fspace && ((la[23:11] == 13'd0) || is_io);
 wire        is_mem  = is_ram || ((is_rom || is_cart) && rd);
 wire        vec_line = fspace && (la[23:4] == 20'd0);   // a line over the reset vectors
 
+// TT060: the VME bus, decoded as falcon_cpubus does (A24 at $FE000000).  An ATW800/2's
+// memory is DDR3 at its address in the 24-bit map (a TT's ST-RAM ends at 10 MB), D16 and
+// never cached: its reads are answered with TCI, a line read too (the processor then
+// keeps none of it, so it never writes a line there); its registers, and a Nova ET4000's
+// window and ports, are device cycles (dev_vme).  The rest of the bus is a bus error.
+wire        is_vme  = tt_mode && vme_card && la[31:24] == 8'hFE && ltt != 2'd3;
+wire        vme_lo  = la[23:21] == 3'b101;                     // $FEA00000
+wire        vme_hi  = la[23:21] == 3'b110;                     // $FEC00000
+wire        vme_mir = vme_4mb && !vme_lay4;
+wire        vme_win = is_vme && !vme_et4k && (vme_4mb ? vme_lo || vme_hi : vme_base ? vme_hi : vme_lo);
+wire        vme_reg = (is_vme && vme_et4k && (la[23:20] == 4'hC || la[23:16] == 8'hDC)) ||
+                      (vme_win && la[20:12] == 9'h1FF && (vme_hi || !vme_4mb || vme_mir) &&
+                       (la[11:9] == 3'd0  ||                   // +$1FF000 LUT
+                        la[11:5] == 7'h10 ||                   // +$1FF200 id
+                        la[11:5] == 7'h40 ||                   // +$1FF800 VTG
+                        la[11:6] == 6'h24 ||                   // +$1FF900 blitter
+                        la[11:5] == 7'h56)) ||                 // +$1FFAC0 link
+                      (is_vme && !vme_et4k && la[23:7] == 17'h1FFF5); // $FEFFFA80-$FEFFFAFF
+wire        vme_ram = vme_win && !vme_reg;
+wire [23:0] vme_ma  = {vme_mir ? 3'b101 : la[23:21], la[20:0]};
+
 assign dev_super = sup;
 
 // RAM/ROM address actually used: the reset vectors come from ROM
@@ -644,7 +685,7 @@ function automatic [23:2] mem_addr(input [23:0] x, input r);
 endfunction
 
 task answer(input err, input ci, input av);
-	begin k_err <= err; k_ci <= ci; k_avec <= av; k_kw <= 1'b0; st <= S_DONE; end
+	begin k_err <= err; k_ci <= ci | vme_ram; k_avec <= av; k_kw <= 1'b0; st <= S_DONE; end
 endtask
 // a single read answered from the read RAM (the line buffer's 32 bytes)
 task answer_kw;
@@ -663,7 +704,7 @@ always @(posedge clk) begin
 	cycle_done <= 1'b0;
 	if (reset) begin
 		st <= S_IDLE;
-		ram_req <= 1'b0; ram_burst <= 1'b0; dev_cs <= 1'b0;
+		ram_req <= 1'b0; ram_burst <= 1'b0; dev_cs <= 1'b0; dev_vme <= 1'b0;
 		k_tgl <= p_s[2];   // no answer owed for a request of before the reset
 	end
 	else case (st)
@@ -682,8 +723,9 @@ always @(posedge clk) begin
 		else if (is_prot && !sup) answer(1'b1, 1'b0, 1'b0);
 		else if (tsiz == 2'b11) begin
 			// a line: ST-RAM, ROM or cartridge (a read), never a device
-			if (!(is_ram || ((is_rom || is_cart) && rd))) answer(1'b1, 1'b0, 1'b0);
+			if (!(is_ram || ((is_rom || is_cart || vme_ram) && rd))) answer(1'b1, 1'b0, 1'b0);
 			else if (!rd) st <= S_LWR;
+			else if (vme_ram) st <= S_LRD;                       // TT060: two reads, TCI
 			else if (la[23:5] == 19'd0) st <= S_LRD;          // the vectors' 32 bytes
 			else if (pb_v && pb_tag == la[23:5]) answer(1'b0, 1'b0, 1'b0); // in the read RAM
 			else st <= S_LRB;
@@ -705,9 +747,18 @@ always @(posedge clk) begin
 			ram_be    <= be;
 			st <= S_RAMW;
 		end
-		else if (is_ide || is_io) begin
+		else if (vme_ram) begin
+			// TT060: the VME card's memory, a single access
+			ram_req   <= 1'b1;
+			ram_we    <= !rd;
+			ram_addr  <= {4'd0, vme_ma[23:2]};
+			ram_be    <= be;
+			st <= S_RAMW;
+		end
+		else if (is_ide || is_io || vme_reg) begin
 			dev_cs   <= 1'b1;
 			dev_stb  <= 1'b1;
+			dev_vme  <= vme_reg;
 			dev_we   <= !rd;
 			dev_addr <= la[23:1];
 			// the 16-bit device word is on D31..D16 for A1 = 0, D15..D0 for A1 = 1
@@ -734,7 +785,8 @@ always @(posedge clk) begin
 				if (lb[1]) answer(1'b0, 1'b0, 1'b0);
 			end else begin
 				ram_req  <= 1'b1; ram_we <= 1'b0; ram_be <= 4'hF;
-				ram_addr <= {4'd0, mem_addr({la[23:4], lb[1], 3'b000}, 1'b1)};
+				ram_addr <= vme_ram ? {4'd0, vme_ma[23:4], lb[1], 1'b0}
+				                    : {4'd0, mem_addr({la[23:4], lb[1], 3'b000}, 1'b1)};
 				lb[0]    <= 1'b1;
 			end
 		end

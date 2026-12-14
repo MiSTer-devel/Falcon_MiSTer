@@ -1,0 +1,70 @@
+# --------------------------------------------------------------------------
+#
+# MiSTer project
+#
+# WARNING WARNING WARNING:
+# Do not add files to project in Quartus IDE! It will mess this file!
+# Add the files manually to files.qip file.
+#
+# --------------------------------------------------------------------------
+
+
+# TT060.qpf: the Atari TT030's chipset with the AP68060 (Falcon.sv FALCON_TT and
+# FALCON_CPU060: core name TT060, its own games/TT060 folder, config and NVRAM).
+# The processor on falcon_cpubus060, its Fast RAM (CT60 mode) as the TT-RAM, its
+# own FPU; the VME window through the same bridge.  No DSP56001, no IDE, as the
+# TT030.  The fit settings are Falcon060.qsf's (the 060 with the TT's devices in
+# place of the DSP), but at 89-91 % full it synthesizes for speed, as the TT030 does
+# (scripts/build.sh does not switch it to BALANCED), and the shadow mask's shift register
+# stays in registers: as a block RAM its output missed the HDMI clock into the OSD's
+# counters (-0.27 to -0.63 ns on seeds 3, 5, 7).  With both, the margin is thin:
+# seeds 3 and 5 miss by 0.03 and 0.02 ns, seed 1 meets it (+0.28 ns).
+
+source Falcon_common.tcl
+# the HPS pins (set_hps_location_assignment is a .qsf command: Quartus does
+# not take it from a sourced file)
+set_hps_location_assignment HPSINTERFACEPERIPHERALSPIMASTER_X52_Y72_N111 -to spi
+set_hps_location_assignment HPSINTERFACEPERIPHERALUART_X52_Y67_N111 -to uart
+set_hps_location_assignment HPSINTERFACEPERIPHERALI2C_X52_Y60_N111 -to hdmi_i2c
+
+# The processor on its own 50 MHz clock with CT60-style Fast RAM, the DSP and
+# the whole chipset leave the device about 99 % full.  Synthesis runs for
+# area (the core is ~1,300 ALUTs smaller), registers packed harder; the
+# HIGH PERFORMANCE EFFORT mode forces speed in synthesis, so the project is
+# BALANCED with technique AREA, and scripts/build.sh switches it to HIGH
+# PERFORMANCE EFFORT for the fitter (the HDMI clock needs its timing
+# effort).  A Quartus GUI compile fits in BALANCED: it may miss the HDMI
+# clock.  Four more settings make it fit:
+#  - no physical synthesis in the AP68060 (its register duplication and
+#    retiming for the 50 MHz clock cost ~1,400 ALMs; it meets 50 MHz without)
+#  - the scaler optimized for speed, with physical synthesis (its HDMI
+#    counter paths need it)
+#  - small RAMs stay in block RAM (no MLAB conversion: MLABs take logic LABs)
+#  - routability optimization always, and no redundant-cell removal (with it
+#    the scaler's HDMI paths miss timing at this density)
+set_global_assignment -name OPTIMIZATION_MODE "HIGH PERFORMANCE EFFORT"
+set_global_assignment -name OPTIMIZATION_TECHNIQUE SPEED
+set_global_assignment -name REMOVE_REDUNDANT_LOGIC_CELLS OFF
+set_global_assignment -name ALM_REGISTER_PACKING_EFFORT HIGH
+set_global_assignment -name SEED 1
+set_global_assignment -name BLOCK_RAM_TO_MLAB_CELL_CONVERSION OFF
+set_global_assignment -name FITTER_AGGRESSIVE_ROUTABILITY_OPTIMIZATION ALWAYS
+set_instance_assignment -name ADV_NETLIST_OPT_ALLOWED "NEVER ALLOW" -entity sys_top -to "emu:emu|falcon_system:system|ap68060:cpu"
+set_instance_assignment -name ADV_NETLIST_OPT_ALLOWED "ALWAYS ALLOW" -entity sys_top -to "ascal:ascal"
+set_instance_assignment -name OPTIMIZATION_TECHNIQUE SPEED -entity sys_top -to "ascal:ascal"
+set_instance_assignment -name ADV_NETLIST_OPT_ALLOWED "ALWAYS ALLOW" -entity sys_top -to "osd:hdmi_osd"
+set_instance_assignment -name OPTIMIZATION_TECHNIQUE SPEED -entity sys_top -to "osd:hdmi_osd"
+
+# the FPU is the processor's own (no ARM bridge)
+set_global_assignment -name VERILOG_MACRO "FALCON_CPU060=1"
+set_global_assignment -name VERILOG_MACRO "FALCON_NO_FPU=1"
+set_global_assignment -name VERILOG_MACRO "FALCON_TT=1"
+set_global_assignment -name VERILOG_MACRO "FALCON_NO_DSP=1"
+set_global_assignment -name VERILOG_MACRO "FALCON_NO_IDE=1"
+# the VME card's picture is the scaler's frame buffer mode (rtl/vme/vme_atw800.sv)
+set_global_assignment -name VERILOG_MACRO "MISTER_FB=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_FB_PALETTE=1"
+
+source files_060.qip
+source files.qip
+set_instance_assignment -name AUTO_SHIFT_REGISTER_RECOGNITION OFF -entity sys_top -to "shadowmask:HDMI_shadowmask"
