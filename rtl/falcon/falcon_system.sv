@@ -239,7 +239,9 @@ assign cpu_inst = cpu060_retire;
 assign cpu_as_n = cpu060_ts_n, cpu_bus_oe = cpu060_a_oe, cpu_rw = cpu060_rw_n, cpu_siz = cpu060_siz;
 assign cpu_fc = (cpu060_tt == 2'b11) ? 3'd7 : cpu060_tm;
 assign berr_n = cpu060_tea_n;
+wire        cpu060_dc_maint;   // ap060: CINV/CPUSH of the data cache (clk_cpu): the Fast RAM's cache empties
 `ifdef FALCON_CPU040
+assign      cpu060_dc_maint = 1'b0;
 wire        cpu040_mi_n, cpu040_rw_n_i;
 wire  [1:0] cpu040_siz_i, cpu040_sc;
 assign cpu060_bs_n = 4'b0000;
@@ -279,6 +281,7 @@ ap68060 #(.FPU_PIPE(0), .LOOP_PRED(0), .EARLY_RES(0)) cpu
 	.br_n(), .bg_n(cpu060_bg_n), .bgr_n(1'b1), .bb_n_i(cpu060_bb_n_i), .bb_n_o(), .bb_oe(cpu060_bb_oe),
 	.btt_n_i(cpu060_btt_n_i), .btt_n_o(), .btt_oe(),
 	.rsto_n(cpu060_rsto_n), .cdis_n(1'b1), .mdis_n(1'b1), .ic_self(1'b1), .ipend_n(cpu_ipend_n), .pst(),
+	.dc_maint(cpu060_dc_maint),
 	.dbg_pc(dbg_pc), .dbg_retire(cpu060_retire), .dbg_halted(cpu_halted)
 );
 `endif
@@ -414,6 +417,9 @@ falcon_cpubus060 cpubus
 	.clk(clk), .clk_cpu(clk_cpu), .reset(reset | sv_busy),
 	.cpu_rst(cpu060_rst), .rsto(~cpu060_rsto_n), .rsto_sys(cpu060_rsto_sys),
 	.ram_mb(ram_mb), .ram_tos(ram_tos), .fast_ram(fast_ram),
+	.dc_maint(cpu060_dc_maint),
+	.tt_mode(tt_mode), .vme_card(atw_on || et4k_on), .vme_base(vme_sel == 3'd1), .vme_4mb(vme_sel == 3'd3),
+	.vme_lay4(atw_lay4), .vme_et4k(et4k_on), .dev_vme(c_dev_vme),
 	.a(cpu_a), .a_oe(cpu060_a_oe), .d_o(cpu_do), .d_oe(cpu060_d_oe), .rw_n(cpu060_rw_n), .siz(cpu060_siz),
 	.bs_n(cpu060_bs_n), .tt(cpu060_tt), .tm(cpu060_tm), .ts_n(cpu060_ts_n), .ciout_n(cpu060_ciout_n), .bb_oe(cpu060_bb_oe),
 	.avm_address(fr_address), .avm_burstcount(fr_burstcount), .avm_read(fr_read), .avm_write(fr_write),

@@ -568,7 +568,7 @@ ap060_fastram fastram (
 	.clk(clk_cpu), .clk_mem(clk), .rst(cpu_rst), .bclk_en(1'b1),
 	.m_ign(1'b0), .m_cnt(16'd0), .m_hold(1'b0),
 	.a(a), .rw_n(rw_n), .siz(siz), .tt(tt), .tm(tm), .bs_n(bs_n), .ts_n(ts_n), .ciout_n(1'b1),
-	.d_cpu(d_o), .sel(fr_sel),
+	.d_cpu(d_o), .sel(fr_sel), .clear(1'b0),   // (the AP68040 has no maintenance pulse yet)
 	// guest $01000000+ is DDR3 0x31000000+ (64-bit word 0x6000000 + A27..A3)
 	.ddr_addr(29'h6000000 | {4'd0, a[27:3]}),
 	.ta_n(fr_ta_n), .d_o(fr_d), .d_oe(fr_doe), .busy(fr_busy),
