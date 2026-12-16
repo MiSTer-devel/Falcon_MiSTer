@@ -136,6 +136,9 @@ module ap68060_dmu
 	output atce_t       iw_ent,
 	output logic [31:0] iw_cause,       // FSLW cause of a failed search (iw_ent.r clear)
 	output logic        ic_inv,         // invalidate instruction cache lines
+	output logic        dc_maint,       // a pulse: CINV or CPUSH of the data cache has started (memory
+	                                    // caches below the processor, e.g. ap060_fastram's, empty
+	                                    // themselves so the software's cache maintenance reaches them)
 	output logic  [1:0] ic_inv_scope,   // 1 line, 2 page, 3 all
 	output logic [31:0] ic_inv_pa,
 	input  logic        ic_inv_done,
@@ -1178,6 +1181,7 @@ always_ff @(posedge clk) begin
 	atc_fpage <= 1'b0;
 	iatc_flush_all  <= 1'b0;
 	iatc_flush_page <= 1'b0;
+	dc_maint  <= 1'b0;
 	iatc_wr   <= 1'b0;
 	tw_b      <= 1'b0;
 	ss_v      <= 1'b0;
@@ -1867,6 +1871,7 @@ always_ff @(posedge clk) begin
 				end
 				default: begin
 					// CINV / CPUSH
+					dc_maint <= mt_caches[0];
 					if (!mt_caches[0]) e_st <= E_M_IC;
 					else if (mt_op == MT_CINV && mt_scope == 2'd3) begin
 						clr_i <= '0;
